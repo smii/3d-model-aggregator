@@ -6,7 +6,7 @@
 # Debian (not Alpine) on purpose: Prisma's engines target debian-openssl-3.0.x
 # and better-sqlite3 needs glibc.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS builder
+FROM node:22-trixie-slim AS builder
 
 WORKDIR /app
 
@@ -35,11 +35,11 @@ RUN npx prisma generate && npm run build && rm -rf .next/cache
 # ---------------------------------------------------------------------------
 # Runtime
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS runner
+FROM node:22-trixie-slim AS runner
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         ca-certificates openssl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -54,13 +54,21 @@ COPY --from=builder --chown=node:node /app /app
 
 # Chromium is only needed for the "Account Sync" scrapers (Playwright).
 # Adds roughly 500 MB — build with --build-arg WITH_PLAYWRIGHT=false to skip it.
+# Mesa's GPU drivers (and the LLVM + libxml2 they pull in, which Debian 13 leaves
+# unpatched) are removed again: headless Chromium renders in software.
 ARG WITH_PLAYWRIGHT=true
 RUN if [ "$WITH_PLAYWRIGHT" = "true" ]; then \
         npx playwright install --with-deps chromium && \
+        dpkg --purge --force-depends mesa-libgallium libllvm19 libxml2 && \
         rm -rf /var/lib/apt/lists/*; \
     else \
         echo "Skipping Chromium — account sync will not work in this image."; \
     fi
+
+# npm is not needed at runtime and bundles its own (often vulnerable) packages.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
