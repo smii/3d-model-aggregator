@@ -6,7 +6,7 @@
 # Debian (not Alpine) on purpose: Prisma's engines target debian-openssl-3.0.x
 # and better-sqlite3 needs glibc.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS builder
+FROM node:22-trixie-slim AS builder
 
 WORKDIR /app
 
@@ -35,11 +35,11 @@ RUN npx prisma generate && npm run build && rm -rf .next/cache
 # ---------------------------------------------------------------------------
 # Runtime
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS runner
+FROM node:22-trixie-slim AS runner
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         ca-certificates openssl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -61,6 +61,11 @@ RUN if [ "$WITH_PLAYWRIGHT" = "true" ]; then \
     else \
         echo "Skipping Chromium — account sync will not work in this image."; \
     fi
+
+# npm is not needed at runtime and bundles its own (often vulnerable) packages.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
