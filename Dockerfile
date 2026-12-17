@@ -54,9 +54,12 @@ COPY --from=builder --chown=node:node /app /app
 
 # Chromium is only needed for the "Account Sync" scrapers (Playwright).
 # Adds roughly 500 MB — build with --build-arg WITH_PLAYWRIGHT=false to skip it.
+# Mesa's GPU drivers (and the LLVM + libxml2 they pull in, which Debian 13 leaves
+# unpatched) are removed again: headless Chromium renders in software.
 ARG WITH_PLAYWRIGHT=true
 RUN if [ "$WITH_PLAYWRIGHT" = "true" ]; then \
         npx playwright install --with-deps chromium && \
+        dpkg --purge --force-depends mesa-libgallium libllvm19 libxml2 && \
         rm -rf /var/lib/apt/lists/*; \
     else \
         echo "Skipping Chromium — account sync will not work in this image."; \
